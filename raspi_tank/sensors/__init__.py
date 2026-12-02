@@ -1,5 +1,5 @@
 from .laser import Laser
-from .accgyro import AccelerometerGyroscope
-from .i2c_multiplexer import I2CMultiplexer
+from .imu import IMU, NullIMUDriver
+from .hub import SensorHub, build_hardware_sensors
 
-__all__ = ['Laser','AccelerometerGyroscope','I2CMultiplexer']
+__all__ = ['Laser', 'IMU', 'NullIMUDriver', 'SensorHub', 'build_hardware_sensors']

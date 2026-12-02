@@ -1,60 +1,47 @@
 #!/usr/bin/env python3
-"""Main orchestrator: avvia sensori, camera, e watchdog di sicurezza."""
-import threading
+"""RaspiTank: robot server with web GUI (video, sensors, driving, live map).
+
+    python3 main.py          # on the Raspberry Pi (real hardware)
+    python3 main.py --sim    # anywhere: simulated robot in a virtual apartment
+"""
+import argparse
 import logging
-from time import sleep
+import signal
+import threading
 
-from raspi_tank.motors import Motor
-from raspi_tank.sensors.i2c_multiplexer import I2CMultiplexer
-from raspi_tank.vision.camera import CameraWorker
-from raspi_tank.streaming import MJPEGStreamer
-from raspi_tank.controller import Watchdog
-from raspi_tank.config import camera as camera_conf
+from raspi_tank.config import server as server_conf
+from raspi_tank.robot import Robot
+from raspi_tank.web import WebServer
 
-logging.basicConfig(level=logging.INFO, format='%(levelname)s | %(threadName)s | %(message)s')
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--sim', action='store_true', help='simulated robot instead of the hardware')
+    ap.add_argument('--host', default=server_conf['host'])
+    ap.add_argument('--port', type=int, default=server_conf['port'])
+    ap.add_argument('--fresh', action='store_true',
+                    help='start with an empty map instead of restoring the last session')
+    ap.add_argument('-v', '--verbose', action='store_true')
+    args = ap.parse_args()
+
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+                        format='%(asctime)s %(levelname)-7s %(name)-10s %(message)s', datefmt='%H:%M:%S')
+    logging.getLogger('aiohttp').setLevel(logging.WARNING)
+
+    robot = Robot(sim=args.sim, persist=not args.fresh)
+    robot.start()
+    server = WebServer(robot, host=args.host, port=args.port)
+    server.start()
+
+    done = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: done.set())   # systemctl stop / restart
+    signal.signal(signal.SIGINT, lambda *_: done.set())    # Ctrl-C
+    while not done.wait(0.5):
+        pass
+
+    server.stop()
+    robot.stop()
+
 
 if __name__ == '__main__':
-    logging.info('Starting RaspiTank Controller')
-
-    motor = Motor()
-
-    # Start I2C sensors (multiplexer handles sensors internally)
-    i2c_mux = I2CMultiplexer()
-    i2c_thread = threading.Thread(name='I2CThread', target=i2c_mux.start, daemon=True)
-    i2c_thread.start()
-
-    # Camera + processing
-    camera = CameraWorker(i2c_mux)
-    cam_thread = threading.Thread(name='CameraThread', target=camera.start, daemon=True)
-    cam_thread.start()
-
-    # MJPEG streaming (optional)
-    streamer = None
-    if camera_conf.get('enable_mjpeg_stream', False):
-        streamer = MJPEGStreamer(
-            camera,
-            sensors=i2c_mux,
-            motor=motor,
-            host=camera_conf.get('stream_host', '0.0.0.0'),
-            port=camera_conf.get('stream_port', 5000)
-        )
-        streamer.start()
-        logging.info('MJPEG stream available at http://<raspberry-pi-ip>:%d', camera_conf['stream_port'])
-
-    # Watchdog thread to enforce safety
-    watchdog = Watchdog(motor, i2c_mux, camera)
-    wd_thread = threading.Thread(name='Watchdog', target=watchdog.run, daemon=True)
-    wd_thread.start()
-
-    try:
-        while True:
-            sleep(1)
-    except KeyboardInterrupt:
-        logging.info('Stopping...')
-        camera.stop()
-        i2c_mux.stop()
-        motor.stop()
-        if streamer:
-            streamer.stop()
-        sleep(0.5)
-        logging.info('Exited')
+    main()

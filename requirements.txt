@@ -1,10 +1,10 @@
-opencv-python-headless>=4.5
+# Robot (Raspberry Pi OS). picamera2, libcamera and numpy come from apt (python3-picamera2):
+# the venv is created with --system-site-packages to see them (./robot.sh setup does it).
 numpy
-pyzbar
-picamera2
-sshkeyboard
-adafruit-circuitpython-vl53l1x
-adafruit-circuitpython-mpu6050
+opencv-python-headless<4.12      # 4.12+ needs numpy 2, which breaks the apt picamera2 stack
+aiohttp
+adafruit-blinka
+adafruit-circuitpython-busdevice
 adafruit-circuitpython-tca9548a
+adafruit-circuitpython-vl53l1x
 RPi.GPIO
-flask

@@ -1,53 +1,47 @@
-"""Frame processing: obstacle overlay and QR decoding using OpenCV."""
+"""Frame processing: QR decoding (every N frames) and optional edge thumbnail."""
 import logging
+import time
+
 import cv2
-import numpy as np
+
+from raspi_tank.config import camera as camera_conf
 
 log = logging.getLogger('Processor')
 
+QR_HOLD_S = 3.0
+
+
 class FrameProcessor:
-    def __init__(self):
+    def __init__(self, conf=camera_conf):
+        self.conf = conf
         self.qr_detector = cv2.QRCodeDetector()
         self.last_qr_data = None
+        self._qr_t = 0.0
+        self._qr_pts = None
+        self._n = 0
 
-    def analyze(self, frame, sensors=None):
-        """Analyze a frame. Returns annotated frame and a dict with analysis results."""
-        results = {'qr_data': None, 'obstacle': False}
-
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-
-        # QR detection
-        data, points, _ = self.qr_detector.detectAndDecode(frame)
-        if data:
-            results['qr_data'] = data
-            self.last_qr_data = data
-            if points is not None:
-                pts = points.astype(int).reshape((-1,2))
-                cv2.polylines(frame, [pts], isClosed=True, color=(0,255,0), thickness=2)
-                cv2.putText(frame, data, tuple(pts[0]), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0,255,0), 2)
-        else:
-            # Clear last QR data after 2 seconds (approximate)
-            pass
-
-        # Simple obstacle visual indicator using sensors front distance if provided
-        if sensors is not None:
+    def analyze(self, frame):
+        """Return the annotated frame (drawn in place)."""
+        self._n += 1
+        every = max(1, self.conf.get('qr_every_n_frames', 5))
+        now = time.monotonic()
+        if self._n % every == 0:
             try:
-                front = sensors.front.distance
-                if front is not None:
-                    cv2.putText(frame, f'Front: {front:.1f} cm', (10,30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0,200,200), 2)
-                    if front < 40:
-                        results['obstacle'] = True
-                        cv2.putText(frame, 'OBSTACLE!', (10,60), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0,0,255), 3)
-            except Exception:
-                pass
+                data, points, _ = self.qr_detector.detectAndDecode(frame)
+            except cv2.error:
+                data, points = None, None
+            if data:
+                self.last_qr_data, self._qr_t = data, now
+                self._qr_pts = points.astype(int).reshape((-1, 2)) if points is not None else None
+        if self.last_qr_data and now - self._qr_t > QR_HOLD_S:
+            self.last_qr_data, self._qr_pts = None, None
+        if self._qr_pts is not None:
+            cv2.polylines(frame, [self._qr_pts], isClosed=True, color=(80, 220, 120), thickness=2)
 
-        # Additional visual processing: edges
-        edges = cv2.Canny(gray, 50, 150)
-        # blend edges on top-left corner as a small thumbnail
-        h, w = frame.shape[:2]
-        th, tw = int(h*0.25), int(w*0.25)
-        small_edges = cv2.resize(edges, (tw, th))
-        small_edges_col = cv2.cvtColor(small_edges, cv2.COLOR_GRAY2BGR)
-        frame[0:th, 0:tw] = small_edges_col
-
-        return frame, results
+        if self.conf.get('overlay_edges', False):
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            edges = cv2.Canny(gray, 50, 150)
+            h, w = frame.shape[:2]
+            th, tw = h // 4, w // 4
+            frame[0:th, 0:tw] = cv2.cvtColor(cv2.resize(edges, (tw, th)), cv2.COLOR_GRAY2BGR)
+        return frame

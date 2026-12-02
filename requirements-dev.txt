@@ -1,0 +1,5 @@
+# Laptop: simulator (python main.py --sim) and tests (pytest)
+numpy
+opencv-python-headless
+aiohttp
+pytest

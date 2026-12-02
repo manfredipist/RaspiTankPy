@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RaspiTank</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='1' width='14' height='14' rx='3' fill='%233fd8c8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark"></span>RaspiTank</div>
+    <div class="status">
+      <span class="pill" id="conn"><span class="dot"></span><span id="conn-text">Connessione…</span></span>
+      <span class="pill mono" id="rtt" title="Latenza andata/ritorno della WebSocket">— ms</span>
+      <span class="pill" id="mode">Manuale</span>
+      <span class="pill mono" id="sys" title="Frequenza del loop sensori · temperatura CPU">—</span>
+      <span class="pill sim" id="sim-badge" hidden>Simulazione</span>
+    </div>
+    <button class="estop" id="btn-stop" title="Ferma i motori e annulla scansioni/calibrazioni">STOP <kbd>Spazio</kbd></button>
+  </header>
+
+  <main class="layout">
+    <section class="panel camera-panel">
+      <div class="panel-head">
+        <h2>Camera</h2>
+        <span class="meta mono" id="cam-meta">—</span>
+        <button class="btn small toggle on" id="btn-video" aria-pressed="true">Video</button>
+      </div>
+      <div class="video-wrap">
+        <canvas id="video" width="640" height="480"></canvas>
+        <div class="video-empty" id="video-empty">In attesa del video…</div>
+        <div class="banner danger" id="blocked" hidden>Ostacolo davanti: avanzamento bloccato</div>
+        <div class="banner warn" id="fault" hidden></div>
+        <div class="qr" id="qr" hidden></div>
+      </div>
+    </section>
+
+    <section class="panel map-panel">
+      <div class="panel-head">
+        <h2>Mappa</h2>
+        <span class="meta mono" id="map-meta">—</span>
+        <div class="toolbar">
+          <button class="btn primary" id="btn-scan" title="Il robot ruota su se stesso di 360° e mappa l'ambiente (tasto R, Y sul controller)">Scansione 360° <kbd>R</kbd></button>
+          <button class="btn toggle on" id="btn-follow" aria-pressed="true">Segui</button>
+          <button class="btn" id="btn-center">Centra</button>
+          <button class="btn toggle" id="btn-map-pause" aria-pressed="false">Pausa</button>
+          <button class="btn" id="btn-map-save" title="Salva la mappa sul robot (cartella maps/)">Salva</button>
+          <a class="btn" id="btn-map-png" href="/api/map.png" title="Scarica la mappa come immagine">PNG</a>
+          <button class="btn danger-ghost" id="btn-map-reset">Reset</button>
+        </div>
+      </div>
+      <div class="map-wrap">
+        <canvas id="map"></canvas>
+        <div class="map-legend">
+          <span><i class="sw occ"></i>Ostacoli</span>
+          <span><i class="sw free"></i>Libero</span>
+          <span><i class="sw trail"></i>Percorso</span>
+          <span><i class="sw route"></i>Rotta</span>
+          <span id="legend-truth" hidden><i class="sw truth"></i>Posizione reale (sim)</span>
+        </div>
+        <div class="map-tools">
+          <button class="btn small toggle" id="tool-point" aria-pressed="false" title="Clicca sulla mappa per aggiungere un punto obiettivo">＋ Punto</button>
+          <button class="btn small toggle" id="tool-pose" aria-pressed="false" title="Indica sulla mappa dove si trova il robot e in che direzione guarda">Riposiziona</button>
+        </div>
+        <div class="map-hint" id="map-hint" hidden></div>
+        <div class="session-banner" id="session-banner" hidden>
+          <span id="session-text">Mappa ripristinata.</span>
+          <button class="btn small" id="session-relocate">Riposiziona</button>
+          <button class="btn small ghost" id="session-close" aria-label="Chiudi">✕</button>
+        </div>
+        <div class="wp-pop" id="wp-pop" hidden>
+          <div class="wp-pop-head"><span class="wp-pin-dot"></span><b id="wp-pop-name">A</b><span class="meta mono" id="wp-pop-meta">—</span></div>
+          <div class="btn-row">
+            <button class="btn small primary" id="wp-pop-go">Vai qui</button>
+            <button class="btn small" id="wp-pop-rename">Rinomina</button>
+            <button class="btn small danger-ghost" id="wp-pop-delete">Elimina</button>
+          </div>
+        </div>
+        <div class="map-pose mono" id="map-pose">—</div>
+        <div class="task" id="task" hidden>
+          <div class="task-row"><span id="task-label">—</span><span class="mono" id="task-pct">0%</span></div>
+          <div class="bar"><div id="task-bar"></div></div>
+          <div class="task-sub" id="task-sub" hidden></div>
+          <button class="btn small" id="btn-cancel">Annulla</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel inst">
+      <h2>Distanze</h2>
+      <div class="dist-list">
+        <div class="dist" data-name="front"><span class="dist-label">Centro</span><div class="dist-bar"><div></div></div><span class="dist-val mono">—</span></div>
+        <div class="dist" data-name="left"><span class="dist-label">Sinistra 30°</span><div class="dist-bar"><div></div></div><span class="dist-val mono">—</span></div>
+        <div class="dist" data-name="right"><span class="dist-label">Destra 30°</span><div class="dist-bar"><div></div></div><span class="dist-val mono">—</span></div>
+      </div>
+      <canvas id="radar" class="radar" width="220" height="150"></canvas>
+    </section>
+
+    <section class="panel inst">
+      <h2>Assetto</h2>
+      <canvas id="horizon" class="gauge" width="200" height="200"></canvas>
+      <div class="readouts">
+        <div><span class="lbl">Beccheggio</span><span class="val mono" id="pitch">—</span></div>
+        <div><span class="lbl">Rollio</span><span class="val mono" id="roll">—</span></div>
+      </div>
+    </section>
+
+    <section class="panel inst">
+      <h2>Direzione</h2>
+      <canvas id="compass" class="gauge" width="200" height="200"></canvas>
+      <div class="readouts">
+        <div><span class="lbl">Yaw</span><span class="val mono" id="yaw">—</span></div>
+        <div><span class="lbl">Fonte</span><span class="val" id="hsrc">—</span></div>
+      </div>
+      <div class="imu-status">
+        <span class="pill small" id="mag-state">Magnetometro —</span>
+        <span class="meta mono" id="imu-meta">—</span>
+      </div>
+      <div class="btn-row">
+        <button class="btn small" id="btn-calib-mag" title="Il robot ruota 2 giri su se stesso: mettilo in uno spazio libero lontano da metalli">Calibra magnetometro</button>
+        <button class="btn small" id="btn-calib-gyro" title="3 secondi a robot fermo">Calibra giroscopio</button>
+        <button class="btn small" id="btn-calib-speed" title="Metti il robot di fronte a un muro dritto, tra 50 cm e 2.5 m: avanza di ~20 cm e torna indietro">Calibra velocità</button>
+      </div>
+    </section>
+
+    <section class="panel inst drive-panel">
+      <h2>Guida</h2>
+      <div class="drive-top">
+        <canvas id="stick" class="stick" width="120" height="120"></canvas>
+        <div class="tracks">
+          <div class="track"><span class="lbl">Cingolo S</span><div class="tbar"><div id="track-l"></div></div></div>
+          <div class="track"><span class="lbl">Cingolo D</span><div class="tbar"><div id="track-r"></div></div></div>
+          <div class="input-src"><span class="lbl">Comando da</span><span class="val" id="src">—</span></div>
+        </div>
+      </div>
+      <label class="slider">
+        <span class="lbl">Velocità massima</span>
+        <input type="range" id="limit" min="10" max="100" step="5" value="70">
+        <span class="val mono" id="limit-val">70%</span>
+      </label>
+      <div class="pad" id="pad" aria-label="Comandi a schermo">
+        <button class="padbtn up" data-k="up" aria-label="Avanti">▲</button>
+        <button class="padbtn left" data-k="left" aria-label="Sinistra">◀</button>
+        <button class="padbtn right" data-k="right" aria-label="Destra">▶</button>
+        <button class="padbtn down" data-k="down" aria-label="Indietro">▼</button>
+      </div>
+      <div class="gamepad" id="gamepad">Controller: nessuno. Collegalo via Bluetooth e premi un tasto.</div>
+      <details class="help">
+        <summary>Comandi</summary>
+        <ul>
+          <li><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> o <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>: guida, <kbd>Shift</kbd> = lento</li>
+          <li><kbd>Spazio</kbd> stop · <kbd>R</kbd> scansione 360° · <kbd>+</kbd>/<kbd>−</kbd> velocità</li>
+          <li>Controller: stick sinistro avanti/indietro, stick destro sterzo (oppure grilletti RT/LT), B stop, Y scansione, LB/RB velocità</li>
+          <li>Durante una navigazione o un piano, un comando manuale li annulla</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="panel nav-panel">
+      <div class="nav-col">
+        <div class="panel-head">
+          <h2>Punti</h2>
+          <span class="meta" id="wp-count">—</span>
+        </div>
+        <ul class="wp-list" id="wp-list"></ul>
+        <p class="empty" id="wp-empty">Nessun punto: usa <b>＋ Punto</b> sulla mappa e clicca dove vuoi mandare il robot.</p>
+      </div>
+      <div class="nav-col">
+        <div class="panel-head">
+          <h2>Piani</h2>
+          <span class="meta">sequenze di passi: vai a un punto, attendi, scansione</span>
+          <button class="btn small" id="plan-new">Nuovo piano</button>
+        </div>
+        <ul class="plan-list" id="plan-list"></ul>
+        <p class="empty" id="plan-empty">Nessun piano. Esempio: vai ad A, attendi 15 s, vai a B, torna ad A.</p>
+        <form class="plan-editor" id="plan-editor" hidden>
+          <div class="pe-head">
+            <label class="lbl" for="pe-name">Nome</label>
+            <input type="text" id="pe-name" maxlength="24" placeholder="es. Giro cucina" required>
+            <label class="pe-repeat"><input type="checkbox" id="pe-repeat"> Ripeti di continuo</label>
+          </div>
+          <ol class="pe-steps" id="pe-steps"></ol>
+          <div class="btn-row">
+            <button type="button" class="btn small" data-add="goto">+ Vai a</button>
+            <button type="button" class="btn small" data-add="wait">+ Attendi</button>
+            <button type="button" class="btn small" data-add="scan">+ Scansione 360°</button>
+          </div>
+          <div class="btn-row pe-actions">
+            <button type="submit" class="btn primary" id="pe-save-run">Salva e avvia</button>
+            <button type="button" class="btn" id="pe-save">Salva</button>
+            <button type="button" class="btn ghost" id="pe-cancel">Annulla</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <dialog class="risk" id="risk">
+    <form method="dialog">
+      <h3 id="risk-title">Attenzione</h3>
+      <p class="meta">Il percorso previsto è disegnato in giallo sulla mappa.</p>
+      <ul id="risk-list"></ul>
+      <div class="btn-row">
+        <button class="btn" value="cancel" autofocus>Annulla</button>
+        <button class="btn warn" value="go" id="risk-go">Procedi comunque</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
