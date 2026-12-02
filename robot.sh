@@ -99,7 +99,7 @@ cmd_deploy() {
   ssh "$HOST" "test -x '$DIR/.venv/bin/python'" || die "Prima volta? Esegui ./robot.sh setup"
   sync_code
   # reinstall dependencies only when requirements.txt changed
-  ssh "$HOST" "cd '$DIR' && (sha1sum -c --status .requirements.sha1 2>/dev/null || (echo '→ requirements.txt cambiato: pip install' && .venv/bin/pip install -q -r requirements.txt && sha1sum requirements.txt > .requirements.sha1))"
+  ssh "$HOST" "cd '$DIR' && (sha1sum -c --status .requirements.sha1 2>/dev/null || (echo '→ requirements.txt cambiato: pip install' && .venv/bin/python -m pip install -q -r requirements.txt && sha1sum requirements.txt > .requirements.sha1))"
   restart_service
 }
 

@@ -14,13 +14,19 @@ if command -v apt-get >/dev/null; then
   sudo apt-get install -y python3-venv python3-picamera2 i2c-tools >/dev/null || echo "   (apt non ha installato tutto: continuo)"
 fi
 
+# A venv stores absolute paths: after the folder moves (e.g. the user was renamed, so its home
+# changed) its scripts point nowhere. Recreate it then.
+if [ -d .venv ] && ! .venv/bin/pip --version >/dev/null 2>&1; then
+  echo "-- la venv esistente non funziona (cartella spostata?): la ricreo"
+  rm -rf .venv
+fi
 if [ ! -x .venv/bin/python ]; then
   echo "-- creo la venv (.venv, con --system-site-packages per picamera2)"
   python3 -m venv --system-site-packages .venv
 fi
-echo "-- dipendenze Python"
-.venv/bin/pip install -q --upgrade pip
-.venv/bin/pip install -q -r requirements.txt
+echo "-- dipendenze Python (la prima volta può volerci qualche minuto)"
+.venv/bin/python -m pip install -q --upgrade pip
+.venv/bin/python -m pip install -q -r requirements.txt
 sha1sum requirements.txt > .requirements.sha1
 
 echo "-- servizio systemd ($SERVICE)"
