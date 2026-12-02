@@ -45,12 +45,41 @@ EOF
 sudo systemctl daemon-reload
 sudo systemctl enable $SERVICE >/dev/null
 
+# The Mac restarts the server after every deploy: these three commands, and nothing else, run
+# without the sudo password. The rule is checked by visudo before it is installed.
+echo "-- sudo senza password solo per: systemctl restart/start/stop $SERVICE"
+SYSTEMCTL="$(command -v systemctl)"
+RULE="$(mktemp)"
+cat > "$RULE" <<EOF
+# RaspiTank: ./robot.sh deploy restarts the server from the Mac (written by deploy/setup_robot.sh)
+$ME ALL=(root) NOPASSWD: $SYSTEMCTL restart $SERVICE, $SYSTEMCTL start $SERVICE, $SYSTEMCTL stop $SERVICE
+EOF
+if sudo visudo -cqf "$RULE"; then
+  sudo install -m 0440 -o root -g root "$RULE" /etc/sudoers.d/$SERVICE
+else
+  echo "!! regola sudo non valida, non installata: il deploy chiederà la password"
+fi
+rm -f "$RULE"
+
+CONFIG=/boot/firmware/config.txt; [ -f "$CONFIG" ] || CONFIG=/boot/config.txt
+
+# The multiplexer, IMU and lasers hang on the ARM I2C bus (GPIO 2/3): nothing works without it.
+if [ ! -e /dev/i2c-1 ]; then
+  echo "-- abilito I2C (pin GPIO 2/3)"
+  if command -v raspi-config >/dev/null; then
+    sudo raspi-config nonint do_i2c 0      # 0 = on: edits config.txt and loads the driver now
+  else
+    grep -q '^dtparam=i2c_arm=on' "$CONFIG" || echo 'dtparam=i2c_arm=on' | sudo tee -a "$CONFIG" >/dev/null
+    sudo dtparam i2c_arm=on 2>/dev/null || true
+    sudo modprobe i2c-dev || true
+  fi
+  [ -e /dev/i2c-1 ] || echo "!! I2C abilitato ma /dev/i2c-1 non c'è ancora: riavvia il robot (sudo reboot)"
+fi
+
 # --- checks (reported, never changed silently)
 for g in i2c gpio video; do
   id -nG "$ME" | grep -qw "$g" || echo "!! l'utente $ME non è nel gruppo '$g': sudo usermod -aG $g $ME (poi riavvia)"
 done
-[ -e /dev/i2c-1 ] || echo "!! I2C spento: abilitalo con 'sudo raspi-config' > Interface Options > I2C"
-CONFIG=/boot/firmware/config.txt; [ -f "$CONFIG" ] || CONFIG=/boot/config.txt
 if ! grep -q '^dtparam=i2c_arm_baudrate=400000' "$CONFIG" 2>/dev/null; then
   echo "-- consiglio: bus I2C a 400 kHz (IMU + 3 laser sullo stesso bus). Aggiungi a $CONFIG:"
   echo "     dtparam=i2c_arm_baudrate=400000"

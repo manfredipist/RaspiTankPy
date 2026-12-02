@@ -67,9 +67,15 @@ sync_code() {
   rsync -az deploy/ "$HOST:$DIR/deploy/"
 }
 
+# systemctl restart|start|stop of the server: no password after ./robot.sh setup (sudoers rule),
+# otherwise sudo asks for it in an interactive session.
+service_ctl() {
+  ssh "$HOST" "sudo -n systemctl $1 $SERVICE" 2>/dev/null || ssh -t "$HOST" "sudo systemctl $1 $SERVICE"
+}
+
 restart_service() {
   say "Riavvio il server sul robot"
-  ssh "$HOST" "sudo -n systemctl restart $SERVICE" 2>/dev/null || ssh -t "$HOST" "sudo systemctl restart $SERVICE"
+  service_ctl restart
   for _ in $(seq 1 30); do
     if ssh "$HOST" "cd '$DIR' && .venv/bin/python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:$REMOTE_PORT/api/state', timeout=1)\"" 2>/dev/null; then
       say "Server attivo"
@@ -124,8 +130,8 @@ case "${1:-up}" in
   logs)     check_robot logs; ssh -t "$HOST" "journalctl -u $SERVICE -f -n 60" ;;
   status)   check_robot status; ssh "$HOST" "systemctl status $SERVICE --no-pager -n 20" || true ;;
   restart)  check_robot restart; restart_service ;;
-  stop)     check_robot stop; ssh -t "$HOST" "sudo systemctl stop $SERVICE" ;;
-  start)    check_robot start; ssh -t "$HOST" "sudo systemctl start $SERVICE" ;;
+  stop)     check_robot stop; service_ctl stop ;;
+  start)    check_robot start; service_ctl start ;;
   ssh)      exec ssh -t "$HOST" "cd '$DIR' 2>/dev/null; exec \$SHELL -l" ;;
   maps)     check_robot maps; mkdir -p maps; rsync -av "$HOST:$DIR/maps/" maps/ ;;
   sim)      cmd_sim ;;

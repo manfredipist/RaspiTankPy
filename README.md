@@ -28,7 +28,7 @@ Il robot è raggiungibile come `raspitank` (vedi `~/.ssh/config`); per un altro 
 `ROBOT_HOST=raspitank.local ./robot.sh ...` oppure scrivilo in `.robot.env`.
 
 ```bash
-./robot.sh setup     # solo la prima volta: venv, dipendenze, servizio systemd sul robot
+./robot.sh setup     # solo la prima volta: I2C, venv, dipendenze, servizio systemd sul robot
 ./robot.sh           # da qui in poi: copia il codice, riavvia il server, apre la GUI
 ```
 
@@ -43,6 +43,9 @@ Il robot è raggiungibile come `raspitank` (vedi `~/.ssh/config`); per un altro 
 | `./robot.sh ssh` | shell sul robot nella cartella del progetto |
 
 Il server gira come servizio systemd: riparte da solo se va in errore e all'accensione del robot.
+Il setup chiede la password di sudo una volta. Da lì in poi deploy, `restart`, `stop` e `start`
+non la chiedono: il setup crea `/etc/sudoers.d/raspitank`, che permette senza password solo
+`systemctl restart/start/stop raspitank`.
 Il deploy sincronizza solo `raspi_tank/` e i file principali: mappe, calibrazioni e qualsiasi altra
 cosa nella cartella sul robot restano intatte.
 
