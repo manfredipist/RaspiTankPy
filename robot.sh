@@ -34,9 +34,27 @@ open_url() {
 }
 
 check_robot() {
-  ssh -o BatchMode=yes -o ConnectTimeout=6 "$HOST" true 2>/dev/null && return
-  die "Robot non raggiungibile come '$HOST'. È acceso e in rete? Prova ROBOT_HOST=raspitank.local ./robot.sh $*
-   (oppure scrivi ROBOT_HOST=... in .robot.env)"
+  local err user name
+  # accept-new: the first connection records the robot's host key (a changed key is still refused)
+  err=$(ssh -o BatchMode=yes -o ConnectTimeout=6 -o StrictHostKeyChecking=accept-new "$HOST" true 2>&1) && return
+  user=$(ssh -G "$HOST" 2>/dev/null | awk '/^user /{print $2}')
+  name=$(ssh -G "$HOST" 2>/dev/null | awk '/^hostname /{print $2}')
+  case "$err" in
+    *"Could not resolve"*)
+      die "Nessun dispositivo in rete si chiama '$name'. Il robot è acceso e collegato al Wi-Fi?
+   Se sì, prova ROBOT_HOST=$name.local ./robot.sh $* oppure metti il suo IP in .robot.env (ROBOT_HOST=192.168.…)" ;;
+    *"timed out"*|*"No route"*|*"Host is down"*)
+      die "'$name' non risponde. Il robot è acceso e sulla stessa rete di questo computer?" ;;
+    *"Connection refused"*)
+      die "'$name' è in rete ma SSH è spento: sul robot esegui sudo raspi-config → Interface Options → SSH" ;;
+    *"Permission denied"*)
+      die "Il robot risponde ma non accetta la chiave di questo computer per l'utente '$user'.
+   Copiala con: ssh-copy-id $HOST   (se sul robot l'utente non è '$user', correggi User in ~/.ssh/config)" ;;
+    *"IDENTIFICATION HAS CHANGED"*|*"Host key verification failed"*)
+      die "La chiave del robot è cambiata (sistema reinstallato?). Se è così: ssh-keygen -R $name" ;;
+    *)
+      die "SSH verso '$HOST' non riuscito: $err" ;;
+  esac
 }
 
 sync_code() {
