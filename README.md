@@ -81,7 +81,7 @@ Tutto è in `raspi_tank/config.py`.
 | Dispositivo | Collegamento |
 |---|---|
 | TCA9548A | I2C del Pi |
-| MPU-9250 | canale 3 del TCA, indirizzo 0x68 (0x69 con AD0 alto) |
+| MPU-9250 | al posto del vecchio MPU-6050, stessi fili: canale 3 del TCA, indirizzo 0x68 (0x69 con AD0 alto) |
 | VL53L1X sul paraurti: destro (−30°) / centrale / sinistro (+30°) | canali 4 / 5 / 6 del TCA |
 | Driver motori (L298N) | sinistro EN 13, IN 26/19; destro EN 21, IN 16/20 (EN in PWM) |
 
@@ -102,6 +102,10 @@ Da verificare sul robot la prima volta:
 Il driver MPU-9250 legge il magnetometro AK8963 in modalità bypass. Accetta anche MPU-6500 o
 MPU-6050 (alcuni moduli venduti come "9250" lo sono): in quel caso lo segnala nella GUI e lavora
 senza magnetometro.
+
+Se all'avvio il log dice che l'IMU non risponde sul canale 3, controlla due pin del modulo: AD0
+scollegato o a massa dà l'indirizzo 0x68; su alcuni moduli NCS va collegato a VCC, altrimenti il
+chip non risponde in I2C.
 
 Consigliato: bus I2C a 400 kHz (`dtparam=i2c_arm_baudrate=400000` in `/boot/firmware/config.txt`),
 perché IMU a 100 Hz e 3 laser a 20 Hz condividono lo stesso bus.
