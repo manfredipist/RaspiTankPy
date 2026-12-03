@@ -76,7 +76,7 @@ lasers = {
 }
 
 imu = {
-    'channel': 3,                # TCA9548A channel of the MPU-9250
+    'channel': 3,                # TCA9548A channel of the IMU (MPU-9250 family or ICM-20948)
     'address': 0x68,             # 0x69 if AD0 is tied high
     'rate_hz': 100,
     'accel_range_g': 4,
@@ -124,6 +124,15 @@ navigation = {
     'warn_narrow_m': 0.08,       # free space left on each side in the narrowest point
     'warn_length_m': 8.0,        # long trips: without encoders the position error grows
     'drift_per_m': 0.04,         # expected position error per metre driven (used in the warning)
+}
+
+fan = {
+    'gpio': 14,                  # BCM number (physical pin 8): drives the fan's transistor
+    'active_high': True,         # GPIO high = fan on (NPN / N-MOSFET on the fan's negative wire)
+    'mode': 'auto',              # at start: 'auto' (by CPU temperature), 'on' or 'off'
+    'on_c': 60.0,                # auto: on at or above this CPU temperature ...
+    'off_c': 50.0,               # ... off again at or below this one
+    'interval_s': 2.0,
 }
 
 sim = {

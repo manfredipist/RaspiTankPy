@@ -70,6 +70,7 @@
   function setConnected(on) {
     $('conn').classList.toggle('online', on);
     $('conn-text').textContent = on ? 'Connesso' : 'Disconnesso';
+    $('conn').title = on ? 'Connesso al robot' : 'Disconnesso dal robot';
     if (!on) { $('rtt').textContent = '— ms'; S.tele = null; }
   }
 
@@ -148,11 +149,20 @@
     return `${r.label} completata`;
   }
 
+  function renderFan(f) {
+    const box = $('fan');
+    box.classList.toggle('running', f.on);
+    box.querySelectorAll('[data-fan]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fan === f.mode)));
+    const how = f.mode === 'auto' ? `automatica: si accende da ${f.on_c}°C, si spegne a ${f.off_c}°C` : 'comandata a mano';
+    box.title = `Ventola ${f.on ? 'accesa' : 'spenta'} (${how}) · GPIO ${f.gpio}`;
+  }
+
   function renderTelemetry(m) {
     const cfg = S.cfg || {};
     const { imu, drive, pose } = m;
 
     $('sys').textContent = `sensori ${m.sys.loop_hz} Hz` + (m.sys.cpu_temp != null ? ` · CPU ${m.sys.cpu_temp}°C` : '');
+    if (m.fan) renderFan(m.fan);
     const task = drive.task;
     $('mode').textContent = task ? task.label : 'Manuale';
     $('mode').classList.toggle('busy', !!task);
@@ -753,6 +763,10 @@
     if (confirm('Il robot ruoterà su se stesso per 2 giri (circa 25 s).\nMettilo in uno spazio libero, lontano da oggetti metallici.')) action('calib_mag');
   });
   $('btn-calib-gyro').addEventListener('click', () => action('calib_gyro'));
+  $('fan').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fan]');
+    if (b) action('fan', { mode: b.dataset.fan });
+  });
   $('btn-calib-speed').addEventListener('click', () => {
     if (confirm('Metti il robot di fronte a un muro dritto, tra 50 cm e 2.5 m.\nAvanzerà di circa 20 cm e tornerà indietro.')) action('calib_speed');
   });

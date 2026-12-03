@@ -5,6 +5,5 @@ opencv-python-headless<4.12      # 4.12+ needs numpy 2, which breaks the apt pic
 aiohttp
 adafruit-blinka
 adafruit-circuitpython-busdevice
-adafruit-circuitpython-tca9548a
 adafruit-circuitpython-vl53l1x
 RPi.GPIO

@@ -9,6 +9,7 @@ from raspi_tank.config import (imu as imu_conf, lasers as lasers_conf, mapping a
                                navigation as nav_conf, safety as safety_conf)
 from raspi_tank.drive import (DriveController, GyroCalibrationTask, MagCalibrationTask, ScanTask,
                               SpeedCalibrationTask)
+from raspi_tank.fan import Fan
 from raspi_tank.mapping import Mapper, PoseEstimator
 from raspi_tank.navigation import Navigator
 from raspi_tank.sensors import IMU, SensorHub
@@ -60,6 +61,7 @@ class Robot:
         self.hub.add_listener(self.pose.on_sensor)       # pose first: the mapper uses the corrected pose
         self.hub.add_listener(self.mapper.on_sensor)
         self.camera = CameraWorker(camera_source)
+        self.fan = Fan(temp_fn=_cpu_temp, use_gpio=not sim)     # simulated: state only, no GPIO
 
         maps_dir = mapping_conf.get('maps_dir', 'maps')
         suffix = '_sim' if sim else ''
@@ -81,7 +83,8 @@ class Robot:
     # ------------------------------------------------------------------ lifecycle
     def start(self):
         targets = [('SensorHub', self.hub.run), ('Drive', self.drive.run),
-                   ('Mapper', self.mapper.run), ('Camera', self.camera.start), ('Planner', self.nav.run)]
+                   ('Mapper', self.mapper.run), ('Camera', self.camera.start), ('Planner', self.nav.run),
+                   ('Fan', self.fan.run)]
         if self.session is not None:
             targets.append(('Session', self.session.run))
         if self.body is not None:
@@ -95,6 +98,7 @@ class Robot:
     def stop(self):
         log.info('Stopping robot...')
         self.drive.close()
+        self.fan.stop()
         self.nav.stop()
         if self.session is not None:
             self.session.stop()            # final save
@@ -146,6 +150,10 @@ class Robot:
             return {'ok': True, 'message': 'Mappa azzerata, robot in (0, 0)'}
         elif name == 'map_save':
             return {'ok': True, 'message': 'Mappa salvata: maps/%s' % self.mapper.save()}
+        elif name == 'fan':
+            self.fan.set_mode(args['mode'])
+            return {'ok': True, 'message': 'Ventola: %s' % {'auto': 'automatica', 'on': 'accesa',
+                                                            'off': 'spenta'}[self.fan.mode]}
         elif name == 'map_pause':
             self.mapper.enabled = False
         elif name == 'map_resume':
@@ -210,6 +218,7 @@ class Robot:
                 'qr': self.camera.processor.last_qr_data,
                 'cpu_temp': _cpu_temp(),
             },
+            'fan': self.fan.snapshot(),
         }
         if self.body is not None:
             x, y, th = self.body.truth_in_map()

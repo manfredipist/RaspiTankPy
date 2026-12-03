@@ -14,6 +14,37 @@ try:
 except Exception:
     HAS_VL53 = False
 
+INIT_TIMEOUT_S = 1.0     # the first measurement takes 50-100 ms: silent for 1 s means broken
+
+
+def with_init_timeout(driver_cls, timeout_s=INIT_TIMEOUT_S):
+    """The Adafruit driver waits forever for the first measurement during init
+    (while not self.data_ready). A sensor that answers on the bus but never measures (loose
+    wire, brown-out) would hang the whole server at start. This subclass gives up instead."""
+
+    class Timed(driver_cls):
+        _init_deadline = None
+
+        @property
+        def data_ready(self):
+            ready = super().data_ready
+            if not ready and self._init_deadline is not None and time.monotonic() > self._init_deadline:
+                raise TimeoutError('nessuna misura entro %.1f s dall\'avvio' % timeout_s)
+            return ready
+
+        def _sensor_init(self):
+            self._init_deadline = time.monotonic() + timeout_s
+            try:
+                super()._sensor_init()
+            finally:
+                self._init_deadline = None
+
+    Timed.__name__ = driver_cls.__name__
+    return Timed
+
+
+VL53L1X = with_init_timeout(adafruit_vl53l1x.VL53L1X) if HAS_VL53 else None
+
 
 class Laser:
     def __init__(self, i2c=None, name='laser', distance_mode=2, timing_budget_ms=50):
@@ -24,7 +55,7 @@ class Laser:
         self.ok = False
         if HAS_VL53 and i2c is not None:
             try:
-                self.vl = adafruit_vl53l1x.VL53L1X(i2c)
+                self.vl = VL53L1X(i2c)
                 self.vl.distance_mode = distance_mode
                 self.vl.timing_budget = timing_budget_ms
                 self.vl.start_ranging()

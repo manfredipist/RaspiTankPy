@@ -45,6 +45,20 @@ kbd {
 .pill.busy { border-color: var(--accent); color: var(--accent); }
 .pill.good { border-color: rgba(76, 208, 125, .5); color: var(--ok); }
 .pill.bad { border-color: rgba(245, 176, 65, .5); color: var(--warn); }
+.fan {
+  display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 3px 0 8px; flex: none;
+  border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line);
+}
+.fan-ico { color: var(--muted); margin-right: 4px; }
+.fan.running .fan-ico { color: var(--accent); animation: fan-spin 1.2s linear infinite; }
+.fan-btn {
+  height: 22px; padding: 0 8px; border: 0; border-radius: 11px; background: transparent;
+  color: var(--muted); font: inherit; font-size: 12px; cursor: pointer;
+}
+.fan-btn:hover { color: var(--text); }
+.fan-btn[aria-pressed="true"] { background: var(--line); color: var(--text); }
+@keyframes fan-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fan.running .fan-ico { animation: none; } }
 .estop {
   height: 36px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--danger); color: #fff;
   font-weight: 700; letter-spacing: .05em; cursor: pointer; display: flex; align-items: center; gap: 8px;
@@ -67,6 +81,10 @@ kbd {
 @media (max-width: 640px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   .status .pill:not(#conn) { display: none; }
+  .estop kbd { display: none; }
+  .topbar { gap: 8px; }
+  #conn-text { display: none; }            /* the dot is enough; the text stays in the tooltip */
+  #conn { padding: 0 8px; }
   .map-wrap .map-legend { display: none; }
   .map-wrap .map-tools { top: 10px; }
   .map-wrap .task { top: auto; bottom: 52px; left: 10px; right: 10px; width: auto; }

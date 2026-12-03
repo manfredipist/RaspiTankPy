@@ -5,7 +5,8 @@ sensori in tempo reale, e mentre giri costruisce una mappa "stile lidar" dell'am
 
 - **GUI web**: video, mappa live, distanze, orizzonte artificiale, bussola, stato guida
 - **Guida**: frecce/WASD, controller Bluetooth (Gamepad API), pulsanti a schermo; velocità analogica (PWM)
-- **IMU MPU-9250**: yaw/pitch/roll con filtro Madgwick (giroscopio + accelerometro + magnetometro)
+- **IMU ICM-20948 o MPU-9250** (riconosciuto da solo): yaw/pitch/roll con filtro Madgwick (giroscopio + accelerometro + magnetometro)
+- **Ventola**: Auto / On / Off dalla barra in alto; in Auto segue la temperatura della CPU
 - **Mappa**: griglia di occupazione dai 3 laser VL53L1X del paraurti + posa del robot; scansione 360° automatica
 - **Navigazione**: punti obiettivo sulla mappa, percorsi che evitano gli ostacoli, piani come
   "vai ad A, aspetta 15 s, vai a B, torna ad A", con avviso prima di partire se il percorso è a rischio
@@ -84,8 +85,9 @@ Tutto è in `raspi_tank/config.py`.
 | Dispositivo | Collegamento |
 |---|---|
 | TCA9548A | I2C del Pi |
-| MPU-9250 | al posto del vecchio MPU-6050, stessi fili: canale 3 del TCA, indirizzo 0x68 (0x69 con AD0 alto) |
+| IMU ICM-20948 (o MPU-9250/6500) | al posto del vecchio MPU-6050, stessi fili: canale 3 del TCA, indirizzo 0x68 (0x69 con AD0 alto) |
 | VL53L1X sul paraurti: destro (−30°) / centrale / sinistro (+30°) | canali 4 / 5 / 6 del TCA |
+| Ventola (tramite transistor) | GPIO 14, pin 8: alto = accesa (`fan.active_high`) |
 | Driver motori (L298N) | sinistro EN 13, IN 26/19; destro EN 21, IN 16/20 (EN in PWM) |
 
 Da verificare sul robot la prima volta:
@@ -102,9 +104,13 @@ Da verificare sul robot la prima volta:
    `safety.path_half_width_m` è metà della larghezza del robot più un margine: è la corsia che i
    laser controllano davanti.
 
-Il driver MPU-9250 legge il magnetometro AK8963 in modalità bypass. Accetta anche MPU-6500 o
-MPU-6050 (alcuni moduli venduti come "9250" lo sono): in quel caso lo segnala nella GUI e lavora
-senza magnetometro.
+L'IMU viene riconosciuta all'avvio. ICM-20948: driver `sensors/icm20948.py`, magnetometro AK09916.
+Famiglia MPU: driver `sensors/mpu9250.py`, magnetometro AK8963; accetta anche MPU-6500 o MPU-6050
+(alcuni moduli venduti come "9250" lo sono), che lavorano senza magnetometro. Il chip trovato è
+scritto nella GUI, sotto la bussola. In entrambi i casi il magnetometro è letto in modalità bypass.
+
+Ventola: in Auto si accende quando la CPU arriva a 60 °C e si spegne quando scende a 50 °C
+(`fan.on_c` / `fan.off_c`); On e Off la comandano a mano fino al prossimo riavvio del server.
 
 Se all'avvio il log dice che l'IMU non risponde sul canale 3, controlla due pin del modulo: AD0
 scollegato o a massa dà l'indirizzo 0x68; su alcuni moduli NCS va collegato a VCC, altrimenti il
@@ -194,8 +200,11 @@ raspi_tank/
   config.py                 configurazione
   robot.py                  collega i componenti (hardware o simulazione) e avvia i thread
   drive.py                  unico proprietario dei motori: dead-man, sicurezza, rampe, task automatici
+  fan.py                    ventola sul GPIO: auto (temperatura CPU) / on / off
   motors/motor.py           PWM + direzione (L298N)
   sensors/mpu9250.py        driver MPU-9250 + AK8963 a registri
+  sensors/icm20948.py       driver ICM-20948 + AK09916, riconoscimento del chip
+  sensors/mux.py            multiplexer TCA9548A (verifica che risponda, non blocca il bus)
   sensors/ahrs.py           filtro Madgwick
   sensors/imu.py            calibrazioni, fusione, yaw/pitch/roll
   sensors/laser.py          VL53L1X

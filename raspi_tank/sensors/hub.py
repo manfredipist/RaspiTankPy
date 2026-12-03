@@ -101,11 +101,11 @@ def build_hardware_sensors():
     tca = None
     try:
         import board
-        import adafruit_tca9548a
-        tca = adafruit_tca9548a.TCA9548A(board.I2C())
+        from raspi_tank.sensors.mux import TCA9548A
+        tca = TCA9548A(board.I2C())
         log.info('TCA9548A multiplexer found')
     except Exception as e:
-        log.error('I2C multiplexer not available: %s', e)
+        log.error('I2C multiplexer not answering (sensor board powered? SDA/SCL wires?): %s', e)
 
     lasers = {}
     for name in ('front', 'left', 'right'):
@@ -117,11 +117,11 @@ def build_hardware_sensors():
     driver = None
     if tca is not None:
         try:
-            from raspi_tank.sensors.mpu9250 import MPU9250
-            driver = MPU9250(tca[imu_conf['channel']], address=imu_conf['address'],
-                             accel_range_g=imu_conf['accel_range_g'],
-                             gyro_range_dps=imu_conf['gyro_range_dps'],
-                             sample_rate_hz=200)
+            from raspi_tank.sensors.icm20948 import open_imu      # MPU-9250 family or ICM-20948
+            driver = open_imu(tca[imu_conf['channel']], address=imu_conf['address'],
+                              accel_range_g=imu_conf['accel_range_g'],
+                              gyro_range_dps=imu_conf['gyro_range_dps'],
+                              sample_rate_hz=200)
         except Exception as e:
             log.error('IMU not available on channel %d: %s', imu_conf['channel'], e)
     imu = IMU(driver or NullIMUDriver())
